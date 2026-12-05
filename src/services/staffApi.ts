@@ -37,6 +37,11 @@ export type StaffUpdateRequest = {
   phone?: string
   status?: 'Active' | 'Inactive' | 'Suspended'
   role?: 'Admin' | 'Doctor' | 'Pharmacist'
+  licenseNumber?: string
+  specialization?: string
+  qualification?: string
+  certification?: string
+  yearsOfExperience?: number
 }
 
 export type StaffPasswordUpdateRequest = {

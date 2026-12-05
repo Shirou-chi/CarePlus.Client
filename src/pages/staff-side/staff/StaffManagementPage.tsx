@@ -223,6 +223,7 @@ export function StaffManagementPage() {
   }
 
   const updateField = <K extends keyof StaffForm>(field: K, value: StaffForm[K]) => {
+    if (field === 'role' && modalMode === 'edit') return
     setForm((current) => ({ ...current, [field]: value }))
   }
 
@@ -243,6 +244,11 @@ export function StaffManagementPage() {
 
   const submitForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isSaving) return
+    if (form.role !== 'Admin' && (form.yearsOfExperience === '' || !Number.isInteger(Number(form.yearsOfExperience)) || Number(form.yearsOfExperience) < 0 || Number(form.yearsOfExperience) > 80)) {
+      setError('Years of experience must be a whole number between 0 and 80.')
+      return
+    }
     setError('')
     setIsSaving(true)
 
@@ -276,8 +282,19 @@ export function StaffManagementPage() {
           staffId: editingStaff.staffId,
           name: form.name.trim(),
           phone: form.phone.trim(),
-          role: form.role,
           status: form.status,
+          ...(editingStaff.role === 'Doctor' ? {
+            licenseNumber: form.licenseNumber.trim(),
+            specialization: form.specialization.trim(),
+            qualification: form.qualification.trim(),
+            yearsOfExperience: Number(form.yearsOfExperience),
+          } : {}),
+          ...(editingStaff.role === 'Pharmacist' ? {
+            licenseNumber: form.licenseNumber.trim(),
+            qualification: form.qualification.trim(),
+            certification: form.certification.trim(),
+            yearsOfExperience: Number(form.yearsOfExperience),
+          } : {}),
         })
         const isDoctorPhotoUpdate = editingStaff.role === 'Doctor' && form.role === 'Doctor' && Boolean(form.profilePictureFile)
         if (isDoctorPhotoUpdate && form.profilePictureFile) {
@@ -438,7 +455,7 @@ export function StaffManagementPage() {
                 {currentRole === 'Admin' ? <label><span>New password <small>(optional)</small></span><input autoComplete="new-password" minLength={8} type="password" value={form.password} onChange={(event) => updateField('password', event.target.value)} /></label> : null}
               </>}
               <div className="staff-management-form-grid">
-                <label>Role<select value={form.role} onChange={(event) => updateField('role', event.target.value as StaffRole)}><option>Admin</option><option>Doctor</option><option>Pharmacist</option></select></label>
+                <label>Role<select disabled={modalMode === 'edit' || isSaving} value={form.role} onChange={(event) => updateField('role', event.target.value as StaffRole)}><option>Admin</option><option>Doctor</option><option>Pharmacist</option></select></label>
                 {modalMode === 'edit' ? <label>Status<select value={form.status} onChange={(event) => updateField('status', event.target.value as StaffForm['status'])}><option>Active</option><option>Inactive</option><option>Suspended</option></select></label> : null}
               </div>
               {canEditDoctorPhoto ? <div className="staff-management-photo-field">
@@ -449,15 +466,15 @@ export function StaffManagementPage() {
                 <input accept="image/jpeg,image/png,image/webp" type="file" onChange={handlePhotoSelection} />
                 <small className="staff-management-photo-hint">JPG, PNG, or WebP up to 5 MB.</small>
               </div> : null}
-              {modalMode === 'create' && form.role !== 'Admin' ? <section className="staff-management-related-fields" aria-label={`${form.role} details`}>
+              {form.role !== 'Admin' ? <section className="staff-management-related-fields" aria-label={`${form.role} details`}>
                 <p className="staff-management-related-fields__title">{form.role} details</p>
                 {form.role === 'Doctor' ? <>
-                  <div className="staff-management-form-grid"><label>License number<input required value={form.licenseNumber} onChange={(event) => updateField('licenseNumber', event.target.value)} /></label><label>Specialization<input required value={form.specialization} onChange={(event) => updateField('specialization', event.target.value)} /></label></div>
-                  <div className="staff-management-form-grid"><label>Qualification<input required value={form.qualification} onChange={(event) => updateField('qualification', event.target.value)} /></label><label>Years of experience<input max={80} min={0} required type="number" value={form.yearsOfExperience} onChange={(event) => updateField('yearsOfExperience', event.target.value === '' ? '' : Number(event.target.value))} /></label></div>
+                  <div className="staff-management-form-grid"><label>License number<input required disabled={isSaving} maxLength={50} value={form.licenseNumber} onChange={(event) => updateField('licenseNumber', event.target.value)} /></label><label>Specialization<input required disabled={isSaving} maxLength={100} value={form.specialization} onChange={(event) => updateField('specialization', event.target.value)} /></label></div>
+                  <div className="staff-management-form-grid"><label>Qualification<input required disabled={isSaving} maxLength={150} value={form.qualification} onChange={(event) => updateField('qualification', event.target.value)} /></label><label>Years of experience<input disabled={isSaving} max={80} min={0} step={1} required type="number" value={form.yearsOfExperience} onChange={(event) => updateField('yearsOfExperience', event.target.value === '' ? '' : Number(event.target.value))} /></label></div>
                 </> : null}
                 {form.role === 'Pharmacist' ? <>
-                  <div className="staff-management-form-grid"><label>License number<input required value={form.licenseNumber} onChange={(event) => updateField('licenseNumber', event.target.value)} /></label><label>Qualification<input required value={form.qualification} onChange={(event) => updateField('qualification', event.target.value)} /></label></div>
-                  <div className="staff-management-form-grid"><label>Certification<input value={form.certification} onChange={(event) => updateField('certification', event.target.value)} /></label><label>Years of experience<input max={80} min={0} required type="number" value={form.yearsOfExperience} onChange={(event) => updateField('yearsOfExperience', event.target.value === '' ? '' : Number(event.target.value))} /></label></div>
+                  <div className="staff-management-form-grid"><label>License number<input required disabled={isSaving} maxLength={50} value={form.licenseNumber} onChange={(event) => updateField('licenseNumber', event.target.value)} /></label><label>Qualification<input required disabled={isSaving} maxLength={150} value={form.qualification} onChange={(event) => updateField('qualification', event.target.value)} /></label></div>
+                  <div className="staff-management-form-grid"><label>Certification<input disabled={isSaving} maxLength={150} value={form.certification} onChange={(event) => updateField('certification', event.target.value)} /></label><label>Years of experience<input disabled={isSaving} max={80} min={0} step={1} required type="number" value={form.yearsOfExperience} onChange={(event) => updateField('yearsOfExperience', event.target.value === '' ? '' : Number(event.target.value))} /></label></div>
                 </> : null}
               </section> : null}
               {error ? <p className="staff-management-alert" role="alert">{error}</p> : null}

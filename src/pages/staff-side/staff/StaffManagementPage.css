@@ -421,6 +421,11 @@
   gap: 12px;
 }
 
+.staff-management-form select:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
 .staff-management-photo-field {
   display: grid;
   gap: 8px;
