@@ -757,13 +757,6 @@ export function SchedulePage() {
           titleId="new-availability-title"
         >
           {dialogError ? <p className="schedule-dialog-alert" role="alert">{dialogError}</p> : null}
-          {Object.entries(staffErrors).length ? (
-            <ul className="schedule-dialog-staff-errors" role="alert">
-              {Object.entries(staffErrors).map(([staffId, message]) => (
-                <li key={staffId}>{staff.find((member) => member.staffId === staffId)?.name || staffId}: {message}</li>
-              ))}
-            </ul>
-          ) : null}
           <form onSubmit={submitAvailability}>
             <label>Staff role<select required value={form.role} onChange={(event) => selectScheduleRole(event.target.value as SchedulableRole | '')} disabled={saving}>
               <option value="">Choose Doctor or Pharmacist</option>
