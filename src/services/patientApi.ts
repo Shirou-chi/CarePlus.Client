@@ -1,4 +1,11 @@
-import { request, type ApiResponse } from './api'
+import { messageFromBody, request, type ApiResponse } from './api'
+
+export type PatientUpdateRequest = {
+  name: string
+  email: string
+  phone: string
+  address: string
+}
 
 export type PatientRecord = {
   patientId: string
@@ -14,6 +21,17 @@ export type PatientRecord = {
 }
 
 export const patientApi = {
+  async update(patientId: string, payload: PatientUpdateRequest): Promise<PatientRecord> {
+    const result = await request<ApiResponse<PatientRecord>>(`/api/Patient/${encodeURIComponent(patientId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }, true)
+    if (!result.isSuccess || !result.data) {
+      throw new Error(messageFromBody(result, 'Unable to update patient.'))
+    }
+    return result.data
+  },
+
   async retrieveAll(): Promise<PatientRecord[]> {
     const result = await request<ApiResponse<PatientRecord[]>>('/api/Patient/Retrieve', {}, true)
 

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '@/providers/auth-provider'
-import { patientApi, type PatientRecord } from '@/services/patientApi'
+import { patientApi, type PatientRecord, type PatientUpdateRequest } from '@/services/patientApi'
 import { useTheme } from '../../../components/theme/useTheme'
 import { Icon } from '../navbar/StaffIcon'
 import { StaffNavbar } from '../navbar/StaffNavbar'
@@ -111,6 +111,7 @@ export function PatientsPage() {
   const { theme, toggleTheme } = useTheme()
   const [activeNav] = useState('Patients')
   const currentRole = getStaffRole(user?.role)
+  const canEdit = user?.role === 'Admin'
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -122,6 +123,9 @@ export function PatientsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [form, setForm] = useState<PatientUpdateRequest>({ name: '', email: '', phone: '', address: '' })
+  const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const announce = (message: string) => {
     setNotice(message)
@@ -134,13 +138,54 @@ export function PatientsPage() {
   }
 
   const openEdit = (patient: PatientRow) => {
+    if (!canEdit) return
+    setForm({
+      name: patient.name === '-' ? '' : patient.name,
+      email: patient.email === '-' ? '' : patient.email,
+      phone: patient.phone === '-' ? '' : patient.phone,
+      address: patient.address ?? '',
+    })
+    setFormError('')
     setSelectedPatient(patient)
     setModalMode('edit')
   }
 
   const closePatientModal = () => {
+    if (saving) return
     setModalMode(null)
     setSelectedPatient(null)
+    setFormError('')
+  }
+
+  const savePatient = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canEdit || !selectedPatient || saving) return
+    const payload = {
+      name: form.name.trim(), email: form.email.trim().toLowerCase(),
+      phone: form.phone.trim(), address: form.address.trim(),
+    }
+    if (payload.name.length < 2 || payload.name.length > 100) {
+      setFormError('Name must be between 2 and 100 characters.')
+      return
+    }
+    if (payload.address && (payload.address.length < 5 || payload.address.length > 200)) {
+      setFormError('Address must be blank or between 5 and 200 characters.')
+      return
+    }
+    setSaving(true)
+    setFormError('')
+    try {
+      const updated = await patientApi.update(selectedPatient.patientId, payload)
+      setPatients((current) => current.map((patient, index) =>
+        patient.patientId === updated.patientId ? toPatientRow(updated, index) : patient))
+      setSelectedPatient(toPatientRow(updated, patients.findIndex((patient) => patient.patientId === updated.patientId)))
+      setModalMode('view')
+      announce('Patient updated successfully.')
+    } catch (requestError) {
+      setFormError(requestError instanceof Error ? requestError.message : 'Unable to update patient.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const loadPatients = async () => {
@@ -265,7 +310,7 @@ export function PatientsPage() {
                         <td role="cell" data-label="Account"><span className="patients-care"><strong>@{patient.username}</strong><small>User ID: {patient.userId}</small></span></td>
                         <td role="cell" data-label="Demographics"><span className="patients-date"><strong>{patient.gender}</strong><small>{patient.age === null ? 'Age -' : `${patient.age} years`} · DOB {patient.dateOfBirthLabel}</small></span></td>
                         <td role="cell" data-label="Status"><span className={`patient-status patient-status--${statusClass(patient.status)}`}><i />{patient.status}</span></td>
-                        <td role="cell" data-row-actions><div className="patients-actions"><button aria-label={`View ${patient.name}'s profile`} className="patients-view" type="button" onClick={() => openView(patient)}><Icon name="eye" size={15} /> View</button><button aria-label={`Edit ${patient.name}'s profile`} className="patients-edit" type="button" onClick={() => openEdit(patient)}><Icon name="edit" size={15} /> Edit</button></div></td>
+                        <td role="cell" data-row-actions><div className="patients-actions"><button aria-label={`View ${patient.name}'s profile`} className="patients-view" type="button" onClick={() => openView(patient)}><Icon name="eye" size={15} /> View</button>{canEdit ? <button aria-label={`Edit ${patient.name}'s profile`} className="patients-edit" type="button" onClick={() => openEdit(patient)}><Icon name="edit" size={15} /> Edit</button> : null}</div></td>
                       </tr>
                     ))}
                   </tbody>
@@ -278,8 +323,28 @@ export function PatientsPage() {
         </div>
       </main>
 
-      {selectedPatient && modalMode === 'view' ? <StaffDialog className="patient-dialog--view" closeLabel="Close patient profile" closeOnBackdropClick={false} eyebrow="Patient profile" onClose={closePatientModal} title={selectedPatient.name} titleId="patient-view-title"><div className="patient-dialog-profile-heading"><span className={`patients-avatar patients-avatar--${selectedPatient.tone}`}>{selectedPatient.initials}</span><span><strong>{selectedPatient.patientId || `User ${selectedPatient.userId}`}</strong><small>{selectedPatient.status} account</small></span></div><dl className="staff-detail-grid"><div><dt>Patient ID</dt><dd>{selectedPatient.patientId || '-'}</dd></div><div><dt>Username</dt><dd>@{selectedPatient.username}</dd></div><div><dt>Email</dt><dd>{selectedPatient.email}</dd></div><div><dt>Phone</dt><dd>{selectedPatient.phone}</dd></div><div><dt>Gender</dt><dd>{selectedPatient.gender}</dd></div><div><dt>Date of birth</dt><dd>{selectedPatient.dateOfBirthLabel}{selectedPatient.age === null ? '' : ` · ${selectedPatient.age} years old`}</dd></div><div className="staff-detail-grid__wide"><dt>Address</dt><dd>{selectedPatient.address || '-'}</dd></div></dl><div className="patient-dialog-actions"><button className="staff-button staff-button--secondary" type="button" onClick={closePatientModal}>Close</button><button className="staff-button staff-button--primary" type="button" onClick={() => openEdit(selectedPatient)}><Icon name="edit" size={15} /> Edit patient</button></div></StaffDialog> : null}
-      {selectedPatient && modalMode === 'edit' ? <StaffDialog className="patient-dialog--edit" closeLabel="Close patient edit form" closeOnBackdropClick={false} eyebrow="Patient account" onClose={closePatientModal} title="Edit patient" titleId="patient-edit-title"><form className="patient-edit-form" onSubmit={(event) => { event.preventDefault(); announce('Patient editing is not available until the patient update API is implemented.') }}><div className="patient-edit-readonly"><span>Patient ID</span><strong>{selectedPatient.patientId || '-'}</strong><small>@{selectedPatient.username}</small></div><div className="patient-edit-form-grid"><label>Full name<input defaultValue={selectedPatient.name === '-' ? '' : selectedPatient.name} readOnly /></label><label>Email<input defaultValue={selectedPatient.email === '-' ? '' : selectedPatient.email} readOnly /></label><label>Phone<input defaultValue={selectedPatient.phone === '-' ? '' : selectedPatient.phone} readOnly /></label><label>Gender<input defaultValue={selectedPatient.gender === '-' ? '' : selectedPatient.gender} readOnly /></label><label>Date of birth<input defaultValue={selectedPatient.dateOfBirth ? selectedPatient.dateOfBirth.slice(0, 10) : ''} readOnly type="date" /></label><label>Address<textarea defaultValue={selectedPatient.address || ''} readOnly rows={3} /></label></div><p className="patient-edit-note">Patient updates are not available yet because the backend update endpoint has not been implemented.</p><div className="patient-dialog-actions"><button className="staff-button staff-button--secondary" type="button" onClick={closePatientModal}>Cancel</button><button className="staff-button staff-button--primary" disabled type="submit">Save changes</button></div></form></StaffDialog> : null}
+      {selectedPatient && modalMode === 'view' ? <StaffDialog className="patient-dialog--view" closeLabel="Close patient profile" closeOnBackdropClick={false} eyebrow="Patient profile" onClose={closePatientModal} title={selectedPatient.name} titleId="patient-view-title"><div className="patient-dialog-profile-heading"><span className={`patients-avatar patients-avatar--${selectedPatient.tone}`}>{selectedPatient.initials}</span><span><strong>{selectedPatient.patientId || `User ${selectedPatient.userId}`}</strong><small>{selectedPatient.status} account</small></span></div><dl className="staff-detail-grid"><div><dt>Patient ID</dt><dd>{selectedPatient.patientId || '-'}</dd></div><div><dt>Username</dt><dd>@{selectedPatient.username}</dd></div><div><dt>Email</dt><dd>{selectedPatient.email}</dd></div><div><dt>Phone</dt><dd>{selectedPatient.phone}</dd></div><div><dt>Gender</dt><dd>{selectedPatient.gender}</dd></div><div><dt>Date of birth</dt><dd>{selectedPatient.dateOfBirthLabel}{selectedPatient.age === null ? '' : ` · ${selectedPatient.age} years old`}</dd></div><div className="staff-detail-grid__wide"><dt>Address</dt><dd>{selectedPatient.address || '-'}</dd></div></dl><div className="patient-dialog-actions"><button className="staff-button staff-button--secondary" type="button" onClick={closePatientModal}>Close</button>{canEdit ? <button className="staff-button staff-button--primary" type="button" onClick={() => openEdit(selectedPatient)}><Icon name="edit" size={15} /> Edit patient</button> : null}</div></StaffDialog> : null}
+      {canEdit && selectedPatient && modalMode === 'edit' ? (
+        <StaffDialog className="patient-dialog--edit" closeLabel="Close patient edit form" closeOnBackdropClick={false} eyebrow="Patient account" onClose={closePatientModal} title="Edit patient" titleId="patient-edit-title">
+          <form className="patient-edit-form" aria-busy={saving} onSubmit={(event) => void savePatient(event)}>
+            <div className="patient-edit-readonly"><span>Patient ID</span><strong>{selectedPatient.patientId}</strong><small>@{selectedPatient.username}</small></div>
+            <div className="patient-edit-form-grid">
+              <label>Full name<input autoComplete="name" required minLength={2} maxLength={100} value={form.name} disabled={saving} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} /></label>
+              <label>Email<input autoComplete="email" required type="email" maxLength={254} value={form.email} disabled={saving} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} /></label>
+              <label>Phone (optional)<input autoComplete="tel" type="tel" maxLength={30} value={form.phone} disabled={saving} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} /></label>
+              <label>Gender<input value={selectedPatient.gender === '-' ? '' : selectedPatient.gender} readOnly /></label>
+              <label>Date of birth<input value={selectedPatient.dateOfBirth?.slice(0, 10) ?? ''} readOnly type="date" /></label>
+              <label>Address (optional)<textarea autoComplete="street-address" maxLength={200} value={form.address} disabled={saving} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} rows={3} /></label>
+            </div>
+            <p className="patient-edit-note">Gender and date of birth are derived from the identity card. Enter a Malaysian mobile number, such as 0123456789 or +60123456789.</p>
+            {formError ? <p className="patient-edit-error" role="alert">{formError}</p> : null}
+            <div className="patient-dialog-actions">
+              <button className="staff-button staff-button--secondary" disabled={saving} type="button" onClick={closePatientModal}>Cancel</button>
+              <button className="staff-button staff-button--primary" disabled={saving} type="submit">{saving ? 'Saving…' : 'Save changes'}</button>
+            </div>
+          </form>
+        </StaffDialog>
+      ) : null}
       {notice ? <div aria-live="polite" className="staff-toast"><span><Icon name="check" size={17} /></span>{notice}</div> : null}
     </div>
   )

@@ -447,6 +447,19 @@
   line-height: 1.5;
 }
 
+.patient-edit-error {
+  margin: 0;
+  color: var(--staff-red, #b42318);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.patient-edit-form input:focus-visible,
+.patient-edit-form textarea:focus-visible {
+  outline: 2px solid var(--staff-teal, #0d9488);
+  outline-offset: 2px;
+}
+
 .patient-dialog-actions .staff-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
